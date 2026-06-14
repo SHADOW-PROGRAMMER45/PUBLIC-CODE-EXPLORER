@@ -1,0 +1,468 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>CODE_EXPLORER | Community Vault</title>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+
+    <style>
+        :root {
+            --primary: #6366f1;
+            --accent: #10b981;
+            --bg: #030712; 
+            --surface: rgba(15, 23, 42, 0.7);
+            --text: #ffffff;
+            --text-dim: #94a3b8;
+            --border: rgba(255, 255, 255, 0.08);
+            --danger: #ef4444;
+            --warning: #f59e0b;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Plus Jakarta Sans', sans-serif; }
+        
+        body { 
+            background-color: var(--bg); 
+            color: var(--text); 
+            overflow-x: hidden; 
+            min-height: 100vh;
+            position: relative;
+        }
+
+        body::before {
+            content: ""; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle at 15% 15%, rgba(99, 102, 241, 0.15) 0%, transparent 35%),
+                        radial-gradient(circle at 85% 85%, rgba(16, 185, 129, 0.12) 0%, transparent 35%);
+            z-index: -2;
+        }
+
+        body::after {
+            content: ""; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background-image: linear-gradient(var(--border) 1px, transparent 1px),
+                              linear-gradient(90deg, var(--border) 1px, transparent 1px);
+            background-size: 50px 50px; opacity: 0.25; z-index: -1; pointer-events: none;
+            mask-image: radial-gradient(circle at center, black, transparent 90%);
+        }
+
+        nav {
+            position: fixed; top: 0; width: 100%; z-index: 1000;
+            background: rgba(3, 7, 18, 0.8); backdrop-filter: blur(15px);
+            border-bottom: 1px solid var(--border);
+            display: flex; justify-content: space-between; align-items: center; padding: 1rem 5%;
+        }
+
+        .logo-box span { color: var(--primary); }
+        .menu-btn { font-size: 1.5rem; background: none; border: none; color: white; cursor: pointer; display: none; }
+        
+        .sidebar {
+            position: fixed; top: 0; right: -100%; width: 280px; height: 100%;
+            background: rgba(2, 6, 23, 0.98); backdrop-filter: blur(25px); z-index: 2000;
+            transition: 0.4s cubic-bezier(0.16, 1, 0.3, 1); padding: 100px 30px;
+            border-left: 1px solid var(--border); display: flex; flex-direction: column; gap: 20px; 
+        }
+
+        .sidebar.active { right: 0; }
+
+        .sidebar button, .nav-links button {
+            background: transparent; border: none; color: var(--text-dim); padding: 10px 18px; 
+            border-radius: 10px; cursor: pointer; font-weight: 700; transition: 0.2s; text-align: left;
+        }
+        .nav-links button { text-align: center; }
+        .nav-links button.active, .sidebar button.active { color: var(--primary); background: rgba(99, 102, 241, 0.1); }
+        
+        .sidebar-overlay {
+            position: fixed; inset: 0; background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(4px); z-index: 1500; display: none; opacity: 0; transition: opacity 0.3s ease;
+        }
+        .sidebar-overlay.active { display: block; opacity: 1; }
+
+        .page { display: none; padding: 100px 5% 50px; max-width: 1000px; margin: 0 auto; animation: pageIn 0.4s ease; }
+        .page.active { display: block; }
+        @keyframes pageIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .hero { text-align: center; margin-bottom: 40px; }
+        .hero h1 { font-size: clamp(1.2rem, 6vw, 2.2rem); font-weight: 800; }
+        .hero span { color: var(--primary); }
+        
+        .home-card {
+            background: var(--surface); border: 1px solid var(--border);
+            padding: 30px; border-radius: 24px; margin-bottom: 20px; backdrop-filter: blur(10px);
+        }
+
+        .yt-btn {
+            display: block; background: #ff0000; color: white; padding: 20px;
+            border-radius: 15px; text-decoration: none; font-weight: 800;
+            text-align: center; transition: 0.3s; border: none; width: 100%; cursor: pointer;
+        }
+
+        .admin-card {
+            background: var(--surface); border: 1px solid var(--border); padding: 40px; border-radius: 28px;
+            backdrop-filter: blur(10px); box-shadow: 0 20px 50px rgba(0,0,0,0.3); max-width: 600px; margin: 0 auto;
+        }
+        .admin-input-group { margin-bottom: 20px; }
+        .admin-input-group label { display: block; font-size: 0.75rem; font-weight: 800; color: var(--primary); text-transform: uppercase; margin-bottom: 8px; letter-spacing: 1px; }
+        
+        input, textarea {
+            width: 100%; background: rgba(0,0,0,0.3); border: 1px solid var(--border);
+            color: white; padding: 14px 18px; border-radius: 14px; outline: none; transition: 0.3s;
+        }
+        input:focus, textarea:focus { border-color: var(--primary); background: rgba(0,0,0,0.5); }
+
+        .vault-grid { display: grid; gap: 20px; }
+        .vault-card {
+            background: var(--surface); border: 1px solid var(--border); border-radius: 24px; overflow: hidden;
+            display: flex; cursor: pointer; transition: 0.3s; height: 160px; position: relative;
+        }
+        .vault-card:hover { transform: translateY(-5px); border-color: var(--primary); background: rgba(255,255,255,0.03); }
+        .card-img { width: 220px; height: 160px; object-fit: cover; border-right: 1px solid var(--border); }
+        .card-body { padding: 25px; flex: 1; display: flex; flex-direction: column; justify-content: center; }
+        .card-desc-snippet { color: var(--text-dim); font-size: 0.85rem; margin-top: 8px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+        .tab-bar { display: flex; gap: 30px; border-bottom: 1px solid var(--border); margin-bottom: 25px; }
+        .tab-link { padding: 15px 5px; background: none; border: none; color: var(--text-dim); cursor: pointer; font-weight: 800; font-size: 0.9rem; position: relative; }
+        .tab-link.active { color: var(--primary); }
+        .tab-link.active::after { content: ""; position: absolute; bottom: -1px; left: 0; width: 100%; height: 2px; background: var(--primary); }
+
+        .video-box { width: 100%; aspect-ratio: 16/9; border-radius: 20px; overflow: hidden; background: #000; margin-bottom: 30px; border: 1px solid var(--border); }
+        .code-window { background: #0b0e14; border-radius: 16px; border: 1px solid var(--border); margin-bottom: 20px; overflow: hidden; }
+        .code-head { background: rgba(255,255,255,0.03); padding: 12px 20px; font-size: 0.75rem; font-weight: 800; color: var(--text-dim); border-bottom: 1px solid var(--border); }
+        pre { padding: 20px; overflow-x: auto; font-family: 'Fira Code', monospace; color: #accaf1; font-size: 0.9rem; }
+
+        .btn-main { display: block; width: 100%; padding: 16px; border-radius: 14px; border: none; font-weight: 800; cursor: pointer; transition: 0.3s; text-align: center; text-decoration: none; margin-bottom: 10px; }
+        .btn-primary { background: var(--primary); color: white; box-shadow: 0 10px 20px rgba(99, 102, 241, 0.2); }
+        .btn-accent { background: var(--accent); color: white; }
+        .btn-google { background: #ffffff; color: #1f2937; }
+
+        .badge { position: absolute; top: 15px; right: 15px; padding: 4px 10px; border-radius: 20px; font-size: 0.7rem; font-weight: 800; text-transform: uppercase; }
+        .badge.pending { background: rgba(245, 158, 11, 0.2); color: var(--warning); }
+
+        @media (max-width: 768px) {
+            .menu-btn { display: block; }
+            .nav-links { display: none; }
+            .vault-card { flex-direction: column; height: auto; }
+            .card-img { width: 100%; height: auto; max-height: 200px; border-right: none; border-bottom: 1px solid var(--border); }
+        }
+    </style>
+</head>
+<body>
+    <div class="sidebar-overlay" onclick="toggleSidebar()"></div>
+    <div class="sidebar" id="sidebar">
+        <button onclick="navigate('home'); toggleSidebar()" id="side-home" class="active">HOME</button>
+        <button onclick="navigate('vault'); toggleSidebar()" id="side-vault">CODES</button>
+        <button onclick="navigate('studio'); toggleSidebar()" id="side-studio">SUBMIT CODE</button>
+    </div>
+
+    <nav>
+        <div class="logo-box" onclick="navigate('home')">
+            <div style="font-weight:800; font-size: 1.2rem; cursor: pointer;">CODE<span>_EXPLORER</span></div>
+        </div>
+        <div class="nav-links">
+            <button onclick="navigate('home')" id="nav-home" class="active">HOME</button>
+            <button onclick="navigate('vault')" id="nav-vault">CODES</button>
+            <button onclick="navigate('studio')" id="nav-studio">SUBMIT CODE</button>
+        </div>
+        <button class="menu-btn" onclick="toggleSidebar()">☰</button>
+    </nav>
+
+    <div id="home" class="page active">
+        <div class="hero">
+            <div style="width:80px; height:80px; background:var(--primary); margin:0 auto 20px; border-radius:20px; display:flex; align-items:center; justify-content:center; font-size:2.5rem; font-family:'Fira Code'; font-weight:800;">&lt;/&gt;</div>
+            <h1>COMMUNITY_<span>VAULT</span></h1>
+            <p style="color:var(--text-dim); margin-top:10px;">Share and discover optimized game scripts.</p>
+        </div>
+        <div class="home-card">
+            <h3 style="color:var(--primary); margin-bottom:10px;">🌐 Share Your Creations</h3>
+            <p>Log in using your Google account to upload your custom code blocks. Submissions are reviewed by administrators before going live.</p>
+        </div>
+        <a href="https://www.youtube.com/@SHADOW_PROGRAMMER45" target="_blank" class="yt-btn">SUBSCRIBE ON YOUTUBE</a>
+    </div>
+
+    <div id="vault" class="page">
+        <h2 style="margin-bottom: 30px;">The Archives</h2>
+        <div id="projectList" class="vault-grid"></div>
+    </div>
+
+    <div id="viewer" class="page">
+        <button onclick="navigate('vault')" style="background:none; border:none; color:var(--primary); font-weight:800; cursor:pointer; margin-bottom:20px;">← RETURN TO LIST</button>
+        <div style="display:flex; gap:20px; align-items:center; margin-bottom:30px;">
+            <img id="v-img" src="" style="width:70px; height:70px; border-radius:15px; object-fit:cover;">
+            <div>
+                <h1 id="v-title" style="font-size:1.8rem;">Project</h1>
+                <p id="v-credits" style="color:var(--accent); font-weight:800; font-size:0.8rem; text-transform:uppercase;"></p>
+            </div>
+        </div>
+        <div class="tab-bar">
+            <button class="tab-link active" onclick="showTab('t-desc')">OVERVIEW</button>
+            <button class="tab-link" onclick="showTab('t-code')">CODE</button>
+        </div>
+        <div id="t-desc" class="tab-pane" style="display:block;">
+            <div id="v-yt-wrap" class="video-box" style="display:none;">
+                <iframe id="v-yt" style="width:100%; height:100%; border:none;" allowfullscreen></iframe>
+            </div>
+            <div style="background:var(--surface); padding:30px; border-radius:20px; border:1px solid var(--border);">
+                <p id="v-desc" style="white-space:pre-wrap; color:var(--text-dim);"></p>
+            </div>
+        </div>
+        <div id="t-code" class="tab-pane" style="display:none;">
+            <div id="v-w-area" class="code-window" style="display:none;">
+                <div class="code-head">WORLD CODE</div>
+                <pre><code id="v-w-code"></code></pre>
+            </div>
+            <div id="v-s-area" class="code-window" style="display:none;">
+                <div class="code-head">CODE BLOCK</div>
+                <pre><code id="v-s-code"></code></pre>
+            </div>
+            <button onclick="copyFull()" class="btn-main btn-accent">COPY ALL CODE</button>
+        </div>
+    </div>
+
+    <div id="studio" class="page">
+        <div class="admin-card">
+            <h2 id="studio-title" style="text-align:center; margin-bottom:30px; letter-spacing:-1px;">Creator Portal</h2>
+            
+            <div id="login-ui">
+                <button onclick="loginWithGoogle()" class="btn-main btn-google">✨ SIGN IN WITH GOOGLE</button>
+            </div>
+
+            <div id="admin-ui" style="display:none;">
+                <div id="admin-tabs" class="tab-bar" style="display:none;">
+                    <button class="tab-link active" onclick="toggleStudioTab('submit')">SUBMIT NEW</button>
+                    <button class="tab-link" onclick="toggleStudioTab('queue')">REVIEW QUEUE (<span id="queue-count">0</span>)</button>
+                </div>
+
+                <div id="studio-submit-pane">
+                    <div class="admin-input-group"><label>Project Title</label><input type="text" id="in-title" placeholder="Awesome Script Name"></div>
+                    <div class="admin-input-group"><label>Credits / Creator Name</label><input type="text" id="in-creds" placeholder="Your Username"></div>
+                    <div class="admin-input-group"><label>YouTube Tutorial Link (Optional)</label><input type="text" id="in-yt" placeholder="https://youtube.com/..."></div>
+                    <div class="admin-input-group"><label>Detailed Description</label><textarea id="in-desc" rows="4" placeholder="What does this do?"></textarea></div>
+                    <div class="admin-input-group"><label>World Code</label><textarea id="in-w" rows="2" style="font-family:monospace;"></textarea></div>
+                    <div class="admin-input-group"><label>Code Block Code</label><textarea id="in-s" rows="4" style="font-family:monospace;"></textarea></div>
+                    <div class="admin-input-group"><label>Thumbnail URL (Optional)</label><input type="text" id="in-img"></div>
+                    <button onclick="doPublish()" class="btn-main btn-accent">SUBMIT FOR REVIEW</button>
+                </div>
+
+                <div id="studio-queue-pane" style="display:none;">
+                    <div id="queueList" class="vault-grid"></div>
+                </div>
+
+                <button onclick="doLogout()" style="width:100%; background:none; border:none; color:var(--text-dim); margin-top:20px; cursor:pointer; font-size:0.8rem; font-weight:800; text-align:center;">SIGN OUT</button>
+            </div>
+        </div>
+    </div>
+
+<script>
+  // Replace with your real configuration from Firebase Console
+  const firebaseConfig = {
+    apiKey: "AIzaSyAXytuEOoK_aGOlDSnVVsQsRFppCYdHTAc",
+    authDomain: "codevault-c7cdf.firebaseapp.com",
+    projectId: "codevault-c7cdf",
+    storageBucket: "codevault-c7cdf.firebasestorage.app",
+    messagingSenderId: "315423955057",
+    appId: "1:315423955057:web:b005a9bf0564caaefa23d0"
+  };
+
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.firestore();
+  const auth = firebase.auth();
+  const D_IMG = "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRp0MPGvpZfxl_iwXdL9197fLSVMBzm-7PLtw&s";
+
+  // Define Admin UIDs allowed to moderate posts
+  const ADMIN_LIST = ["mkQPp1QjLzUxheb2U3eFIOuUGYU2"]; 
+
+  function navigate(pageId) {
+      document.getElementById('sidebar').classList.remove('active');
+      document.querySelector('.sidebar-overlay').classList.remove('active');
+      document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.nav-links button, .sidebar button').forEach(b => b.classList.remove('active'));
+      
+      document.getElementById(pageId).classList.add('active');
+      if(document.getElementById('nav-' + pageId)) document.getElementById('nav-' + pageId).classList.add('active');
+      if(document.getElementById('side-' + pageId)) document.getElementById('side-' + pageId).classList.add('active');
+      
+      if(pageId === 'vault') fetchApprovedCodes();
+      window.scrollTo(0,0);
+  }
+
+  function toggleSidebar() {
+      document.getElementById('sidebar').classList.toggle('active');
+      document.querySelector('.sidebar-overlay').classList.toggle('active');
+  }
+
+  function showTab(id) {
+      document.querySelectorAll('.tab-pane').forEach(p => p.style.display = 'none');
+      document.querySelectorAll('.tab-link').forEach(l => l.classList.remove('active'));
+      document.getElementById(id).style.display = 'block';
+      event.target.classList.add('active');
+  }
+
+  function toggleStudioTab(tab) {
+      document.getElementById('studio-submit-pane').style.display = tab === 'submit' ? 'block' : 'none';
+      document.getElementById('studio-queue-pane').style.display = tab === 'queue' ? 'block' : 'none';
+      event.target.parentNode.querySelectorAll('.tab-link').forEach(l => l.classList.remove('active'));
+      event.target.classList.add('active');
+      if(tab === 'queue') fetchQueueCodes();
+  }
+
+  /* Google Auth Integration */
+  async function loginWithGoogle() {
+      const provider = new firebase.auth.GoogleAuthProvider();
+      try {
+          await auth.signInWithPopup(provider);
+      } catch (e) {
+          alert("Authentication Failed: " + e.message);
+      }
+  }
+
+  function doLogout() { auth.signOut(); }
+
+  auth.onAuthStateChanged(user => {
+      document.getElementById('login-ui').style.display = user ? 'none' : 'block';
+      document.getElementById('admin-ui').style.display = user ? 'block' : 'none';
+      
+      if (user) {
+          if (ADMIN_LIST.includes(user.uid)) {
+              document.getElementById('admin-tabs').style.display = 'flex';
+              document.getElementById('studio-title').innerText = "Command Core (Admin)";
+              updateQueueCounter();
+          } else {
+              document.getElementById('admin-tabs').style.display = 'none';
+              document.getElementById('studio-title').innerText = "Creator Panel";
+          }
+      }
+      fetchApprovedCodes();
+  });
+
+  /* User Action: Submit Code */
+  async function doPublish() {
+      if(!auth.currentUser) return alert("Must be logged in.");
+      
+      const d = {
+          title: document.getElementById('in-title').value.trim(),
+          creds: document.getElementById('in-creds').value.trim() || auth.currentUser.displayName,
+          yt: document.getElementById('in-yt').value.trim(),
+          desc: document.getElementById('in-desc').value.trim(),
+          w: document.getElementById('in-w').value.trim(),
+          s: document.getElementById('in-s').value.trim(),
+          img: document.getElementById('in-img').value.trim() || D_IMG,
+          userId: auth.currentUser.uid,
+          status: ADMIN_LIST.includes(auth.currentUser.uid) ? "approved" : "pending",
+          createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      };
+
+      if(!d.title || !d.desc) return alert("Please fill out the title and description fields.");
+
+      await db.collection("codes").add(d);
+      alert(d.status === "approved" ? "Successfully Published!" : "Submitted! Awaiting Admin Approval.");
+      
+      // Clear Inputs
+      ['in-title', 'in-creds', 'in-yt', 'in-desc', 'in-w', 'in-s', 'in-img'].forEach(id => document.getElementById(id).value = '');
+      navigate('vault');
+  }
+
+  /* Display Approved Items */
+  function fetchApprovedCodes() {
+      db.collection("codes")
+        .where("status", "==", "approved")
+        .orderBy("desc")
+        .get().then(snap => {
+          document.getElementById('projectList').innerHTML = snap.docs.map(doc => {
+              const data = doc.data();
+              const isManager = auth.currentUser && ADMIN_LIST.includes(auth.currentUser.uid);
+              const delBtn = isManager ? `<button onclick="doDel('${doc.id}', event)" style="color:var(--danger); background:none; border:none; cursor:pointer; font-weight:800; margin-left:15px;">DELETE</button>` : '';
+              return `
+                  <div class="vault-card" onclick="viewDoc('${doc.id}')">
+                      <img src="${data.img}" class="card-img">
+                      <div class="card-body">
+                          <h3 style="font-size:1.2rem;">${data.title}</h3>
+                          <p class="card-desc-snippet">${data.desc}</p>
+                          <div style="margin-top:15px; display:flex; align-items:center;">
+                              <span style="font-size:0.7rem; color:var(--primary); font-weight:800;">By ${data.creds}</span>
+                              ${delBtn}
+                          </div>
+                      </div>
+                  </div>`;
+          }).join('');
+      });
+  }
+
+  /* Admin Actions: Queue System */
+  function updateQueueCounter() {
+      db.collection("codes").where("status", "==", "pending").onSnapshot(snap => {
+          document.getElementById('queue-count').innerText = snap.size;
+      });
+  }
+
+  function fetchQueueCodes() {
+      db.collection("codes")
+        .where("status", "==", "pending")
+        .orderBy("desc")
+        .get().then(snap => {
+          document.getElementById('queueList').innerHTML = snap.docs.length ? snap.docs.map(doc => {
+              const data = doc.data();
+              return `
+                  <div class="vault-card" style="height:auto; flex-direction:column; padding:20px;">
+                      <span class="badge pending">Pending Approval</span>
+                      <h3 style="font-size:1.2rem; margin-bottom:5px;">${data.title}</h3>
+                      <p style="font-size:0.85rem; color:var(--text-dim); margin-bottom:15px;">By ${data.creds}</p>
+                      <div style="display:flex; gap:10px; width:100%;">
+                          <button onclick="approveCode('${doc.id}', event)" class="btn-main btn-accent" style="padding:10px; font-size:0.8rem; margin:0;">APPROVE</button>
+                          <button onclick="doDel('${doc.id}', event)" class="btn-main" style="background:var(--danger); color:white; padding:10px; font-size:0.8rem; margin:0;">REJECT</button>
+                      </div>
+                  </div>`;
+          }).join('') : '<p style="color:var(--text-dim); text-align:center; padding:20px;">Queue clear! No submissions pending.</p>';
+      });
+  }
+
+  async function approveCode(id, e) {
+      e.stopPropagation();
+      if(confirm("Approve this script for the public view?")) {
+          await db.collection("codes").doc(id).update({ status: "approved" });
+          fetchQueueCodes();
+      }
+  }
+
+  async function doDel(id, e) { 
+      e.stopPropagation(); 
+      if(confirm("Permanently delete/reject this item?")) { 
+          await db.collection("codes").doc(id).delete(); 
+          fetchApprovedCodes();
+          if(auth.currentUser && ADMIN_LIST.includes(auth.currentUser.uid)) fetchQueueCodes();
+      } 
+  }
+
+  async function viewDoc(id) {
+      const doc = await db.collection("codes").doc(id).get();
+      const d = doc.data();
+      document.getElementById('v-title').innerText = d.title;
+      document.getElementById('v-credits').innerText = "By " + d.creds;
+      document.getElementById('v-desc').innerText = d.desc;
+      document.getElementById('v-img').src = d.img;
+      
+      if(d.yt) {
+          let vid = d.yt.includes('v=') ? d.yt.split('v=')[1].split('&')[0] : d.yt.split('/').pop();
+          document.getElementById('v-yt').src = `https://www.youtube.com/embed/${vid}`;
+          document.getElementById('v-yt-wrap').style.display = 'block';
+      } else { document.getElementById('v-yt-wrap').style.display = 'none'; }
+
+      document.getElementById('v-w-area').style.display = d.w ? 'block' : 'none';
+      document.getElementById('v-w-code').innerText = d.w || '';
+      document.getElementById('v-s-area').style.display = d.s ? 'block' : 'none';
+      document.getElementById('v-s-code').innerText = d.s || '';
+
+      navigate('viewer');
+  }
+
+  function copyFull() {
+      const c = `// WORLD\n${document.getElementById('v-w-code').innerText}\n\n// SCRIPT\n${document.getElementById('v-s-code').innerText}`;
+      navigator.clipboard.writeText(c).then(() => alert("COPIED TO CLIPBOARD"));
+  }
+
+  window.onload = () => navigate('home');
+</script>
+</body>
+</html>
